@@ -1,0 +1,11 @@
+asset_name,asset_type,symbol,sector,quantity,purchase_price,current_price
+Reliance Industries,stock,RELIANCE,Energy,200,2400,2800
+ONGC,stock,ONGC,Energy,1000,250,400
+Tata Consultancy Services,stock,TCS,Information Technology,80,3400,3800
+Infosys,stock,INFY,Information Technology,100,1650,1500
+HDFC Bank,stock,HDFCBANK,Banking,100,1450,1700
+State Bank of India,stock,SBIN,Banking,200,720,800
+Nifty 50 Fund,mutual_fund,NIFTY50,Index,1200,245,220
+Flexi Cap Fund,mutual_fund,FLEXICAP,Diversified,1800,155,180
+Gold ETF,gold,GOLD,Gold,1000,55,65
+Fixed Deposit,fixed_deposit,FD,Banking,1,100000,108000

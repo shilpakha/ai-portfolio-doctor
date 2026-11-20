@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7f4" />
+    <title>Portfolio Doctor — Portfolio health</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  <script src="csv.js" defer></script>
+  <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#top" aria-label="Portfolio Doctor home">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>portfolio<span class="brand-light">doctor</span></span>
+        </a>
+        <div class="workspace-label">WORKSPACE</div>
+        <nav aria-label="Main navigation">
+          <a class="nav-item active" href="#overview"><span class="nav-icon">◫</span> Overview</a>
+          <a class="nav-item" href="#allocation"><span class="nav-icon">◉</span> Allocation</a>
+          <a class="nav-item" href="#holdings"><span class="nav-icon">▤</span> Holdings</a>
+          <a class="nav-item" href="#findings"><span class="nav-icon">⌁</span> Risk findings</a>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-note-icon">✦</div>
+          <p class="sidebar-note-title">A clearer view of your portfolio</p>
+          <p class="sidebar-note-copy">Understand concentration, returns, and where your money is allocated.</p>
+          <span class="version-label">PORTFOLIO DOCTOR <span>·</span> DEMO</span>
+        </div>
+      </aside>
+
+      <main id="top" class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb">Workspace <span>/</span> Portfolio overview</div>
+          <details id="apiSettings" class="api-settings">
+            <summary><span class="connection-dot"></span> API settings</summary>
+            <label for="apiUrl">Analytics service URL</label>
+            <div class="api-input-row">
+              <input id="apiUrl" type="url" value="http://localhost:8001" spellcheck="false" />
+              <button id="saveApiUrl" class="small-button" type="button">Save</button>
+            </div>
+            <label for="aiUrl">AI service URL</label>
+            <div class="api-input-row">
+              <input id="aiUrl" type="url" value="http://localhost:8002" spellcheck="false" />
+              <button id="saveAiUrl" class="small-button" type="button">Save</button>
+            </div>
+          </details>
+        </header>
+
+        <section id="overview" class="page-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> YOUR MONEY, IN CONTEXT</div>
+            <h1>Portfolio overview</h1>
+            <p class="page-subtitle">A simple read on performance, allocation, and portfolio health.</p>
+          </div>
+          <div class="heading-actions">
+            <input id="csvFile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+            <button id="uploadButton" class="button button-secondary" type="button"><span>↑</span> Upload CSV or Excel</button>
+            <button id="demoButton" class="button button-secondary" type="button">Load demo portfolio</button>
+            <button id="analyzeButton" class="button button-primary" type="button" disabled><span class="button-sparkle">✦</span> Run diagnosis</button>
+          </div>
+        </section>
+
+        <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+        <div id="portfolioContext" class="portfolio-context" hidden>
+          <span class="context-indicator"></span>
+          <span id="portfolioLabel">Portfolio loaded</span>
+          <span class="context-divider">·</span>
+          <span id="holdingCount">0 holdings</span>
+          <span class="context-divider">·</span>
+          <span>Values use the prices in your file</span>
+        </div>
+        <ul id="importNotes" class="import-notes" hidden></ul>
+
+        <section class="metric-grid" aria-label="Portfolio summary">
+          <article class="metric-card metric-card-primary">
+            <div class="metric-label">CURRENT VALUE <span class="metric-info" title="Quantity multiplied by current price">i</span></div>
+            <div id="currentValue" class="metric-value">—</div>
+            <div id="currentValueCaption" class="metric-caption">Load a portfolio to see its value</div>
+            <span class="metric-decoration decoration-one"></span><span class="metric-decoration decoration-two"></span>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">TOTAL INVESTED <span class="metric-info" title="Quantity multiplied by purchase price">i</span></div>
+            <div id="totalInvested" class="metric-value">—</div>
+            <div class="metric-caption">Based on your purchase prices</div>
+            <span class="metric-icon mint-icon">↗</span>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">TOTAL GAIN / LOSS</div>
+            <div id="gainLoss" class="metric-value">—</div>
+            <div id="gainLossCaption" class="metric-caption">Unrealized portfolio change</div>
+            <span class="metric-icon coral-icon">±</span>
+          </article>
+          <article class="metric-card">
+            <div class="metric-label">OVERALL RETURN</div>
+            <div id="returnPercentage" class="metric-value">—</div>
+            <div class="metric-caption">Gain or loss as a share of invested amount</div>
+            <span class="metric-icon violet-icon">%</span>
+          </article>
+        </section>
+
+        <section class="dashboard-grid">
+          <article id="allocation" class="panel allocation-panel">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">WHERE IT SITS</div>
+                <h2>Portfolio allocation</h2>
+              </div>
+              <span class="panel-menu-label">Current value <span class="chevron">⌄</span></span>
+            </div>
+            <div id="allocationEmpty" class="empty-chart">Load a demo portfolio or upload a CSV to see your allocation.</div>
+            <div id="allocationContent" class="allocation-content" hidden>
+              <div class="donut-wrap">
+                <svg id="allocationDonut" class="donut-chart" viewBox="0 0 120 120" role="img" aria-label="Asset type allocation chart"></svg>
+                <div class="donut-center"><span>PORTFOLIO</span><strong id="donutTotal">—</strong></div>
+              </div>
+              <div id="assetLegend" class="allocation-legend"></div>
+            </div>
+            <div class="allocation-subheading"><span>By sector</span><span>Share of value</span></div>
+            <div id="sectorAllocation" class="sector-list"><div class="muted-empty">Sector allocation will appear here.</div></div>
+          </article>
+
+          <article class="panel score-panel">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">A QUICK PULSE</div>
+                <h2>Portfolio health</h2>
+              </div>
+              <span class="score-badge">BETA SCORE</span>
+            </div>
+            <div id="scoreEmpty" class="score-empty">
+              <div class="score-placeholder">—<span>/100</span></div>
+              <p>Run a diagnosis to see your portfolio health score.</p>
+            </div>
+            <div id="scoreContent" class="score-content" hidden>
+              <div class="score-display">
+                <div id="scoreRing" class="score-ring"><div class="score-ring-inner"><strong id="healthScore">—</strong><span>OUT OF 100</span></div></div>
+                <div class="score-explainer"><strong id="scoreLabel">Portfolio checked</strong><p id="scoreDescription">Your score reflects the number and severity of deterministic findings.</p></div>
+              </div>
+              <div class="score-breakdown">
+                <div><span class="severity-dot dot-high"></span><span>High</span><strong id="highCount">0</strong></div>
+                <div><span class="severity-dot dot-medium"></span><span>Medium</span><strong id="mediumCount">0</strong></div>
+                <div><span class="severity-dot dot-low"></span><span>Low</span><strong id="lowCount">0</strong></div>
+                <div><span class="severity-dot dot-info"></span><span>Info</span><strong id="infoCount">0</strong></div>
+              </div>
+            </div>
+            <div class="score-footnote">A demo signal based on configured rules, not investment advice.</div>
+          </article>
+        </section>
+
+        <section class="lower-grid">
+          <article id="holdings" class="panel holdings-panel">
+            <div class="panel-heading holdings-heading">
+              <div>
+                <div class="section-kicker">THE DETAIL</div>
+                <h2>Your holdings <span id="tableCount" class="count-pill">0</span></h2>
+              </div>
+              <span id="tableNote" class="table-note">Sorted as provided</span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>ASSET</th><th>TYPE</th><th>QUANTITY</th><th>INVESTED</th><th>VALUE</th><th>GAIN / LOSS</th><th>RETURN</th></tr></thead>
+                <tbody id="holdingsBody"><tr><td colspan="7" class="table-empty">Your holdings will appear here after analysis.</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+
+          <article id="findings" class="panel findings-panel">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">RULE BASED CHECKS</div>
+                <h2>Risk findings <span id="findingCount" class="count-pill">0</span></h2>
+              </div>
+              <span class="finding-live"><span></span> DETERMINISTIC</span>
+            </div>
+            <div id="findingsEmpty" class="findings-empty"><span class="empty-sparkle">✳</span><strong>No diagnosis yet</strong><p>Run the checks to see portfolio risks and data warnings.</p></div>
+            <div id="findingsList" class="findings-list" hidden></div>
+            <div class="findings-footnote">Findings use the thresholds in the diagnosis request.</div>
+          </article>
+        </section>
+
+        <section id="explain" class="ai-grid">
+          <article class="panel ai-report-panel">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">PLAIN LANGUAGE, PORTFOLIO EVIDENCE</div>
+                <h2>Explain my portfolio</h2>
+              </div>
+              <button id="aiReportButton" class="button button-primary ai-button" type="button" disabled><span class="button-sparkle">✦</span> Generate explanation</button>
+            </div>
+            <div id="aiReportEmpty" class="ai-report-empty">Run a diagnosis first, then generate a summary and explanations grounded in its findings.</div>
+            <div id="aiReportLoading" class="ai-loading" hidden><span class="loading-orbit"></span> Preparing your portfolio explanation…</div>
+            <div id="aiReportContent" class="ai-report-content" hidden>
+              <div class="ai-summary-label"><span>✦</span> PORTFOLIO SUMMARY</div>
+              <p id="aiSummary" class="ai-summary"></p>
+              <div class="ai-detail-grid">
+                <div><h3>What the findings mean</h3><div id="aiRiskExplanations" class="ai-risk-list"></div></div>
+                <div><h3>Ideas to review</h3><ul id="aiRecommendations" class="recommendation-list"></ul></div>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel ask-panel">
+            <div class="panel-heading">
+              <div>
+                <div class="section-kicker">ASK ABOUT THIS PORTFOLIO</div>
+                <h2>Portfolio Q&amp;A</h2>
+              </div>
+              <span class="data-only-badge"><span></span> DATA ONLY</span>
+            </div>
+            <div id="chatMessages" class="chat-messages" aria-live="polite"><div class="chat-intro">Ask about your calculated totals, holdings, allocation, score, or findings.</div></div>
+            <div class="question-chips">
+              <button type="button" class="question-chip" data-question="Why is my portfolio score what it is?">Why this score?</button>
+              <button type="button" class="question-chip" data-question="Which finding should I review first, based on its severity?">What to review first?</button>
+            </div>
+            <form id="askForm" class="ask-form">
+              <input id="askInput" type="text" maxlength="1000" placeholder="Ask a question about your portfolio…" autocomplete="off" disabled />
+              <button id="askButton" type="submit" aria-label="Send question" disabled>↑</button>
+            </form>
+            <p class="chat-footnote">Answers use the current diagnosis only. No live prices or outside market data.</p>
+          </article>
+        </section>
+
+        <footer class="page-footer"><span>Portfolio Doctor</span><span>Calculated from the holdings you provide · Prices are not updated live</span></footer>
+      </main>
+    </div>
+  </body>
+</html>
