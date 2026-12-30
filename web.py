@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "backend" / "analytics-service"))
 from app.main import app as analytics  # noqa: E402
 
 MAX_BODY_BYTES = 4 * 1024 * 1024  # Vercel refuses requests over 4.5 MB
+MAX_DISCARD_BYTES = 8 * 1024 * 1024
 FRONTEND = ROOT / "frontend"
 # Only these files are public.
 PAGES = {
@@ -54,22 +55,24 @@ async def app(scope, receive, send):
     if scope["path"] not in API_PATHS:
         return await respond(scope["path"], scope["method"])(scope, receive, send)
 
-    too_large = JSONResponse({"detail": "This file or portfolio is over the 4 MB limit."}, 413, HEADERS)
-    length = dict(scope["headers"]).get(b"content-length", b"0")
-    if not length.isdigit() or int(length) > MAX_BODY_BYTES:
-        return await too_large(scope, receive, send)
-
-    # Read the body here, so a request that hides its size is still limited.
+    # Read the whole body before replying: Vercel reports a crash if the reply comes first.
+    # Past the limit nothing more is kept, and past MAX_DISCARD_BYTES reading stops.
     body = bytearray()
-    while True:
+    received = 0
+    while received <= MAX_DISCARD_BYTES:
         message = await receive()
         if message["type"] == "http.disconnect":
             return None
-        body.extend(message.get("body", b""))
-        if len(body) > MAX_BODY_BYTES:
-            return await too_large(scope, receive, send)
+        chunk = message.get("body", b"")
+        received += len(chunk)
+        if received <= MAX_BODY_BYTES:
+            body.extend(chunk)
         if not message.get("more_body"):
             break
+    if received > MAX_BODY_BYTES:
+        refusal = JSONResponse({"detail": "This file or portfolio is over the 4 MB limit."}, 413, HEADERS)
+        return await refusal(scope, receive, send)
+
     sent = False
 
     async def replay():

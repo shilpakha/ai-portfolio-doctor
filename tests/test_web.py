@@ -1,4 +1,5 @@
 """Checks for the public demo server."""
+import asyncio
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -62,3 +63,27 @@ def test_excessive_input_is_refused_cleanly():
     assert "too large" in upload(sheet("<row><c><v>1</v></c></row>" * 1_200_000)).json()["detail"]
     assert "20,000 rows" in upload(sheet("<row><c><v>1</v></c></row>" * 20_002)).json()["detail"]
     assert "missing required columns" in upload(sheet('<row><c r="A1"><v>1</v></c><c r="XFD1"><v>1</v></c></row>' * 15_000)).json()["detail"]
+
+
+def send_chunks(count, size=1_000_000):
+    """Send a body in pieces and return the events in the order they happened."""
+    events = []
+
+    async def receive():
+        events.append("read")
+        return {"type": "http.request", "body": b"x" * size, "more_body": events.count("read") < count}
+
+    async def send(message):
+        events.append(message.get("status", "body"))
+
+    scope = {"type": "http", "path": UPLOAD, "method": "POST", "headers": [(b"content-length", str(count * size).encode())]}
+    asyncio.run(web.app(scope, receive, send))
+    return events
+
+
+def test_an_oversized_body_is_read_before_the_refusal():
+    assert send_chunks(6) == ["read"] * 6 + [413, "body"]
+
+
+def test_reading_stops_when_a_body_is_far_too_big():
+    assert send_chunks(1000).count("read") == 9

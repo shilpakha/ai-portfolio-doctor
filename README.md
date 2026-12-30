@@ -1,5 +1,7 @@
 # AI Portfolio Doctor
 
+**[Open the demo](https://ai-portfolio-doctor.vercel.app)** (without the AI explanations)
+
 A local portfolio analytics dashboard. It calculates investment value and allocation, runs deterministic concentration and return checks, then optionally asks an AI service to explain those results. The analytics and upload flows work without an AI key.
 
 ## What it does
