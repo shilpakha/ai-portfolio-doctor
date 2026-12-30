@@ -1,0 +1,13 @@
+.git
+.env*
+**/.venv
+.venv
+backend/ai-service
+**/tests
+tests
+frontend/*.test.js
+*.md
+**/*.md
+sample-data
+compose.yaml
+**/Dockerfile

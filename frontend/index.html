@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f5f7f4" />
     <title>Portfolio Doctor — Portfolio health</title>
+    <meta name="description" content="See the value, allocation and risks of an investment portfolio. Try it with sample data." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
+  <script src="config.js" defer></script>
   <script src="csv.js" defer></script>
   <script src="logic.js" defer></script>
   <script src="app.js" defer></script>
@@ -66,6 +68,8 @@
             <button id="analyzeButton" class="button button-primary" type="button" disabled><span class="button-sparkle">✦</span> Run diagnosis</button>
           </div>
         </section>
+
+        <p id="privacyNote" class="privacy-note" hidden><strong>This is a public demo.</strong> Files you upload are sent to this site’s server for the calculations and are not saved. Please use the demo portfolio or made-up data, not your real holdings. Files can be up to 4 MB.</p>
 
         <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
         <div id="portfolioContext" class="portfolio-context" hidden>

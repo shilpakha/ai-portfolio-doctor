@@ -4,20 +4,23 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
+MAX_AMOUNT = Decimal("1e12")
+
+
 class HoldingInput(BaseModel):
     """One portfolio position, using the planned CSV column names."""
 
-    asset_name: str = Field(min_length=1)
-    asset_type: str = Field(min_length=1)
-    symbol: str = Field(min_length=1)
-    sector: str | None = None
-    quantity: Decimal = Field(gt=0)
-    purchase_price: Decimal = Field(ge=0)
-    current_price: Decimal = Field(ge=0)
+    asset_name: str = Field(min_length=1, max_length=200)
+    asset_type: str = Field(min_length=1, max_length=50)
+    symbol: str = Field(min_length=1, max_length=200)
+    sector: str | None = Field(default=None, max_length=100)
+    quantity: Decimal = Field(gt=0, le=MAX_AMOUNT)
+    purchase_price: Decimal = Field(ge=0, le=MAX_AMOUNT)
+    current_price: Decimal = Field(ge=0, le=MAX_AMOUNT)
 
 
 class PortfolioCalculationRequest(BaseModel):
-    holdings: list[HoldingInput] = Field(min_length=1)
+    holdings: list[HoldingInput] = Field(min_length=1, max_length=2000)
 
 
 class PortfolioTotals(BaseModel):
@@ -77,12 +80,12 @@ class FundHoldingInput(BaseModel):
 
 
 class DiagnosisRequest(BaseModel):
-    holdings: list[HoldingInput] = Field(min_length=1)
+    holdings: list[HoldingInput] = Field(min_length=1, max_length=2000)
     # Keys are asset_type names and values are percentages; omitted categories are not compared.
     target_allocations: dict[str, Decimal] = Field(default_factory=dict)
     # Optional per-asset-type maximums for the asset concentration rule.
     asset_type_limits: dict[str, Decimal] = Field(default_factory=dict)
-    fund_holdings: list[FundHoldingInput] = Field(default_factory=list)
+    fund_holdings: list[FundHoldingInput] = Field(default_factory=list, max_length=5000)
     thresholds: DiagnosticThresholds = Field(default_factory=DiagnosticThresholds)
 
     @field_validator("target_allocations", "asset_type_limits")

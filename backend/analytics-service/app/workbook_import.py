@@ -7,10 +7,15 @@ import re
 from zipfile import BadZipFile, ZipFile
 from xml.etree import ElementTree as ET
 
-from .schemas import HoldingInput, WorkbookImportResponse
+from pydantic import ValidationError
+
+from .schemas import MAX_AMOUNT, HoldingInput, WorkbookImportResponse
 
 
 MAX_WORKBOOK_BYTES = 20 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+MAX_ROWS = 20_000
+MAX_READ_COLUMNS = 256  # Columns further right are ignored
 SOURCE_TABS = {
     "Stock": "stock",
     "MF": "mutual_fund",
@@ -50,7 +55,7 @@ def _xlsx_sheets(contents: bytes) -> dict[str, list[tuple]]:
         raise WorkbookImportError("The file could not be read as a valid .xlsx workbook.") from error
 
     with archive:
-        if sum(entry.file_size for entry in archive.infolist()) > 100 * 1024 * 1024:
+        if sum(entry.file_size for entry in archive.infolist()) > MAX_UNCOMPRESSED_BYTES:
             raise WorkbookImportError("The uncompressed workbook is too large to process safely.")
         try:
             workbook_xml = ET.fromstring(archive.read("xl/workbook.xml"))
@@ -81,6 +86,9 @@ def _xlsx_sheets(contents: bytes) -> dict[str, list[tuple]]:
             target = relationships.get(relation_id or "")
             if not name or not target:
                 continue
+            if name not in SOURCE_TABS:
+                sheets[name] = []  # Only its name is needed, for the notes
+                continue
             sheet_path = (
                 target.lstrip("/")
                 if target.startswith("/")
@@ -99,6 +107,8 @@ def _xlsx_sheets(contents: bytes) -> dict[str, list[tuple]]:
                     reference = cell.attrib.get("r", "")
                     column = _column_index(reference) if reference else next_column
                     next_column = column + 1
+                    if column >= MAX_READ_COLUMNS:
+                        continue
                     cell_type = cell.attrib.get("t", "")
                     if cell_type == "inlineStr":
                         value = "".join(
@@ -116,6 +126,8 @@ def _xlsx_sheets(contents: bytes) -> dict[str, list[tuple]]:
                         elif cell_type == "b" and value is not None:
                             value = value == "1"
                     cells[column] = value
+                if len(rows) > MAX_ROWS:
+                    raise WorkbookImportError(f"The {name} tab has more than {MAX_ROWS:,} rows.")
                 if cells:
                     row_width = max(cells) + 1
                     rows.append(tuple(cells.get(index) for index in range(row_width)))
@@ -140,6 +152,8 @@ def _decimal(value: object, *, sheet: str, row_number: int, label: str) -> Decim
         raise WorkbookImportError(f"{sheet} row {row_number}: {label} must be numeric.") from None
     if not result.is_finite():
         raise WorkbookImportError(f"{sheet} row {row_number}: {label} must be a finite number.")
+    if abs(result) > MAX_AMOUNT:
+        raise WorkbookImportError(f"{sheet} row {row_number}: {label} is too large.")
     return result
 
 
@@ -239,6 +253,8 @@ def _read_rows(sheet_rows: list[tuple], sheet_name: str) -> tuple[dict[str, int]
 def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
     try:
         workbook_sheets = _xlsx_sheets(contents)
+    except WorkbookImportError:
+        raise
     except (OSError, ValueError, ET.ParseError) as error:
         raise WorkbookImportError("The file could not be read as a valid .xlsx workbook.") from error
 
@@ -344,8 +360,8 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
         if len(price_counts) > 1:
             inconsistent_price_groups += 1
 
-        holdings.append(
-            HoldingInput(
+        try:
+            holding = HoldingInput(
                 asset_name=position["name"],
                 asset_type=position["asset_type"],
                 symbol=position["name"],
@@ -354,7 +370,11 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
                 purchase_price=average_cost,
                 current_price=current_price,
             )
-        )
+        except ValidationError as error:
+            raise WorkbookImportError(
+                f"{position['name'][:60]}: the name is too long, or its quantity or price is too large."
+            ) from error
+        holdings.append(holding)
 
     if not holdings:
         raise WorkbookImportError("No open positions were found in the supported asset tabs.")

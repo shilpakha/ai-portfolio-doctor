@@ -50,6 +50,18 @@ python -m http.server 5173 --directory frontend
 
 Open [http://localhost:5173](http://localhost:5173). The default API addresses are `http://localhost:8001` and `http://localhost:8002`. They can be changed under **API settings**.
 
+## Public demo version
+
+`web.py` serves the dashboard and its calculations together, without the AI sections. Vercel runs the same file. To try it, use one terminal in the project root and open [http://localhost:8003](http://localhost:8003):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -r backend/analytics-service/requirements.txt
+.\.venv\Scripts\python -m uvicorn web:app --port 8003
+```
+
+It accepts files up to 4 MB and does not save them. Run its checks with `.\.venv\Scripts\python -m pytest -q tests`.
+
 ## Demo walkthrough
 
 1. Click **Load demo portfolio**. The sample includes stock, mutual fund, gold, and fixed deposit holdings plus prepared fund constituent weights for the overlap check.

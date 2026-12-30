@@ -22,6 +22,8 @@ const SAMPLE_FUND_HOLDINGS = [
   { fund_name: "Flexi Cap Fund", stock_symbol: "TCS", stock_name: "Tata Consultancy Services", weight_percentage: 5 },
 ];
 
+const HOSTED = Boolean(window.PORTFOLIO_DOCTOR?.hosted);
+const MAX_HOSTED_BYTES = 4 * 1024 * 1024;
 const DEMO_TARGETS = { stock: 60, mutual_fund: 25, gold: 5, fixed_deposit: 10 };
 const ASSET_TYPES = ["stock", "mutual_fund", "gold", "liquid_fund", "fixed_deposit"];
 const MAX_REPORT_FINDINGS = 20;
@@ -403,7 +405,7 @@ async function runDiagnosis() {
     }
     renderDiagnosis(data);
   } catch (error) {
-    showNotice(`${error.message} Start the analytics service and check the API URL if needed.`, true);
+    showNotice(HOSTED ? `Diagnosis did not finish. ${error.message}` : `${error.message} Start the analytics service and check the API URL if needed.`, true);
   } finally {
     button.disabled = false;
     button.removeAttribute("aria-busy");
@@ -417,6 +419,7 @@ $("csvFile").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
+    if (HOSTED && file.size > MAX_HOSTED_BYTES) throw new Error("This file is over the 4 MB limit for the public demo.");
     if (file.name.toLowerCase().endsWith(".csv")) {
       const holdings = window.parsePortfolioCsv(await file.text());
       setPortfolio(holdings, file.name, []);
@@ -441,7 +444,7 @@ $("csvFile").addEventListener("change", async (event) => {
             body: file,
           });
         } catch {
-          throw new Error("Could not reach the analytics service. Check its URL and make sure it is running.");
+          throw new Error(HOSTED ? "Could not reach the server. Check your connection and try again." : "Could not reach the analytics service. Check its URL and make sure it is running.");
         }
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || `Analytics service returned HTTP ${response.status}.`);
@@ -497,3 +500,11 @@ const savedUrl = localStorage.getItem("portfolioDoctorApiUrl");
 if (savedUrl) $("apiUrl").value = savedUrl;
 const savedAiUrl = localStorage.getItem("portfolioDoctorAiUrl");
 if (savedAiUrl) $("aiUrl").value = savedAiUrl;
+
+// The public demo uses its own address for calculations and has no AI service.
+if (HOSTED) {
+  $("apiUrl").value = window.location.origin;
+  $("apiSettings").hidden = true;
+  $("explain").hidden = true;
+  $("privacyNote").hidden = false;
+}
