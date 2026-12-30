@@ -18,6 +18,11 @@ def _key(value: str | None) -> str:
     return (value or "").strip().casefold()
 
 
+def _label(value: str) -> str:
+    text = value.replace("_", " ").strip()
+    return text[:1].upper() + text[1:]
+
+
 def _severity_for_excess(
     excess: Decimal,
     high_deviation: Decimal,
@@ -54,7 +59,8 @@ def _add_concentration_findings(
     stock_values: dict[str, Decimal] = defaultdict(lambda: ZERO)
     stock_names: dict[str, list[str]] = defaultdict(list)
     sector_values: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    sector_names: dict[str, list[str]] = defaultdict(list)
+    sector_names: dict[str, str] = {}
+    sector_holdings: dict[str, set[str]] = defaultdict(set)
     missing_sector_names: set[str] = set()
     total_value = Decimal(str(portfolio.totals.current_value))
 
@@ -70,7 +76,8 @@ def _add_concentration_findings(
             else:
                 sector_key = _key(holding.sector)
                 sector_values[sector_key] += value
-                sector_names[sector_key].append(holding.sector.strip())
+                sector_names.setdefault(sector_key, holding.sector.strip())
+                sector_holdings[sector_key].add(holding.asset_name)
 
     if missing_sector_names:
         names = sorted(missing_sector_names, key=str.casefold)
@@ -105,7 +112,7 @@ def _add_concentration_findings(
     for sector, value in sector_values.items():
         weight = value / total_value * 100 if total_value else ZERO
         if weight > sector_limit:
-            label = sector_names[sector][0]
+            label = sector_names[sector]
             findings.append(
                 _finding(
                     "sector_concentration",
@@ -114,7 +121,7 @@ def _add_concentration_findings(
                     f"{label} represents {weight:.2f}% of the portfolio, above the {sector_limit}% threshold.",
                     actual=weight,
                     threshold=sector_limit,
-                    related=sorted(set(sector_names[sector]), key=str.casefold),
+                    related=sorted(sector_holdings[sector], key=str.casefold),
                 )
             )
 
@@ -129,7 +136,7 @@ def _add_allocation_findings(
         for allocation in portfolio.allocations.by_asset_type
     }
     labels = {
-        _key(allocation.name): allocation.name
+        _key(allocation.name): _label(allocation.name)
         for allocation in portfolio.allocations.by_asset_type
     }
     high_deviation = request.thresholds.high_deviation_percentage_points
@@ -144,10 +151,10 @@ def _add_allocation_findings(
                     "asset_type_concentration",
                     _severity_for_excess(excess, high_deviation),
                     "Asset type concentration",
-                    f"{labels.get(normalized, asset_type)} allocation is {actual:.2f}%, exceeding its {limit}% limit by {excess:.2f} percentage points.",
+                    f"{labels.get(normalized, _label(asset_type))} allocation is {actual:.2f}%, exceeding its {limit}% limit by {excess:.2f} percentage points.",
                     actual=actual,
                     threshold=limit,
-                    related=[labels.get(normalized, asset_type)],
+                    related=[labels.get(normalized, _label(asset_type))],
                 )
             )
 
@@ -162,10 +169,10 @@ def _add_allocation_findings(
                     "allocation_imbalance",
                     _severity_for_excess(deviation, high_deviation),
                     "Allocation differs from target",
-                    f"{labels.get(normalized, asset_type)} allocation is {actual:.2f}% versus a {target}% target, a {deviation:.2f} percentage point difference.",
+                    f"{labels.get(normalized, _label(asset_type))} allocation is {actual:.2f}% versus a {target}% target, a {deviation:.2f} percentage point difference.",
                     actual=actual,
                     threshold=target,
-                    related=[labels.get(normalized, asset_type)],
+                    related=[labels.get(normalized, _label(asset_type))],
                 )
             )
 

@@ -1,4 +1,6 @@
 
+from urllib.parse import unquote
+
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -77,8 +79,8 @@ async def import_workbook(
     request: Request,
     x_filename: str = Header(default=""),
 ) -> WorkbookImportResponse:
-    filename = x_filename
-    if not filename.lower().endswith(".xlsx"):
+    # Header values can't hold every alphabet, so the dashboard percent-encodes the name.
+    if not unquote(x_filename).lower().endswith(".xlsx"):
         raise HTTPException(status_code=415, detail="Upload an .xlsx workbook.")
 
     try:

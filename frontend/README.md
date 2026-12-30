@@ -34,7 +34,11 @@ Open `http://localhost:5173`. Use **Load demo portfolio** to see the sample dash
 
 ## Excel transaction workbook
 
-Upload `.xlsx` files with `Stock`, `MF`, `Gold`, or `Liquid Funds` tabs. The importer uses the `Company Name` or `MF Name`, `Type`, `Quantity`, `Average Buy Price` or `Avg Buy NAV`, `Invested Value`, and `CMP` or `Current NAV` columns. It groups transactions into open positions, applies buys and SIPs as added shares, subtracts sells, and handles bonus/split shares using pooled weighted-average cost. Fully sold positions are excluded. It ignores `Combined Report` to avoid double-counting the individual tabs and ignores `Dividend` because it is not an open holding. Review the generated holding preview and import notes before running diagnosis. This cost basis is for portfolio summary, not tax-lot accounting.
+Upload `.xlsx` files with `Stock`, `MF`, `Gold`, or `Liquid Funds` tabs. The importer uses the `Company Name` or `MF Name`, `Type`, `Quantity`, `Average Buy Price` or `Avg Buy NAV`, `Invested Value`, and `CMP` or `Current NAV` columns. It groups transactions into open positions, applies buys and SIPs as added shares, and adds bonus and split shares. Each sale removes shares at their average cost at that time, so buying again after selling everything starts a new cost.
+
+Add an optional `Date` column (also accepted: `Transaction Date`, `Trade Date`, `Purchase Date` or `Buy Date`) so that transactions are put in the right order. Text dates must be day first or `YYYY-MM-DD`. Without dates, rows are read from top to bottom, or from bottom to top if a sale would otherwise come before its purchase.
+
+Fully sold positions are excluded. It ignores `Combined Report` to avoid double-counting the individual tabs and ignores `Dividend` because it is not an open holding. Review the generated holding preview and import notes before running diagnosis. This cost basis is for portfolio summary, not tax-lot accounting.
 
 The workbook format does not include stock sectors. The importer leaves those values blank and the diagnosis shows a data warning; it does not guess sector classifications. Workbook upload is limited to 20 MB.
 
@@ -45,7 +49,7 @@ The analytics and AI APIs allow browser requests from `localhost:5173` and `127.
 Run these checks after installing each service's `requirements.txt`:
 
 ```powershell
-node frontend/csv.test.js
+node --test frontend/csv.test.js frontend/logic.test.js
 Set-Location backend/analytics-service
 python -m pytest -q -p no:cacheprovider tests
 Set-Location ../ai-service

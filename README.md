@@ -8,10 +8,11 @@ A local portfolio analytics dashboard. It calculates investment value and alloca
 - Shows a review preview before diagnosis.
 - Calculates invested amount, current value, gain or loss, returns, and asset/sector allocations.
 - Flags concentration, allocation deviations, missing stock sectors, negative returns, and mutual fund overlap when constituent data is supplied.
+- Compares the portfolio with a target mix, if you enter one.
 - Provides an optional AI summary and Q&A grounded in calculated portfolio data.
 - Uses sample holdings and mutual fund constituents in **Load demo portfolio**.
 
-Workbook import supports `Stock`, `MF`, `Gold`, and `Liquid Funds` tabs, with documented column names and transaction handling in [the dashboard guide](frontend/README.md#excel-transaction-workbook). It ignores repeated combined reports and dividends. Import uses a pooled average cost basis for portfolio summaries; it is not tax-lot accounting.
+Workbook import supports `Stock`, `MF`, `Gold`, and `Liquid Funds` tabs, with documented column names and transaction handling in [the dashboard guide](frontend/README.md#excel-transaction-workbook). It ignores repeated combined reports and dividends. Each sale removes shares at their average cost at that time. This suits a portfolio summary; it is not tax-lot accounting.
 
 ## Run locally on Windows
 
@@ -41,8 +42,9 @@ Diagnosis does not depend on the AI service. Without a configured key, the dashb
 
 **Terminal 3 — dashboard**
 
+Port 5173 must be free, because the APIs accept requests only from there. Stop any other site that is using it.
+
 ```powershell
-Set-Location F:/ai-portfolio-doctor
 python -m http.server 5173 --directory frontend
 ```
 
@@ -56,14 +58,14 @@ Open [http://localhost:5173](http://localhost:5173). The default API addresses a
 4. To try the CSV import, upload [sample-data/portfolio_demo.csv](sample-data/portfolio_demo.csv). CSV uploads contain holdings only; the built-in demo is the path that includes fund constituent data.
 5. To try workbook import, upload an `.xlsx` with supported asset tabs. Review the holdings preview and notes before running diagnosis.
 
-The sample portfolio is worth about ₹25.05 lakh at its supplied prices. The health score is calculated from configured demo thresholds and may change if demo data or rules change; it is not an investment recommendation.
+The sample portfolio is worth about ₹25.05 lakh at its supplied prices. It also loads an example target mix, which you can change or clear under **Compare with my target mix**. Your own files start with no targets. **How the score works** on the dashboard lists every rule. The score is not an investment recommendation.
 
 ## Validation
 
 Run the focused checks from the project root:
 
 ```powershell
-node frontend/csv.test.js
+node --test frontend/csv.test.js frontend/logic.test.js
 Set-Location backend/analytics-service
 python -m pytest -q -p no:cacheprovider tests
 Set-Location ../ai-service
@@ -71,14 +73,13 @@ python -m pytest -q -p no:cacheprovider tests
 Set-Location ../..
 ```
 
-These cover CSV parsing and validation, calculation totals and allocations, workbook upload errors, and AI response validation with mocked provider responses. They do not call the AI provider.
+These cover CSV parsing and validation, target mix entry, calculation totals and allocations, cost after sales, workbook upload errors, and AI response validation with mocked provider responses. They do not call the AI provider.
 
 ## Services and scope
 
 - `frontend/` — static HTML, CSS, and JavaScript dashboard.
 - `backend/analytics-service/` — FastAPI calculations, diagnostics, and workbook import.
 - `backend/ai-service/` — optional FastAPI report and portfolio Q&A endpoints.
-- `backend/portfolio-service/` — separate Django scaffold; it is not required by this dashboard flow.
-- `compose.yaml` — container setup for the backend services and supporting infrastructure.
+- `compose.yaml` — container setup for the two backend services.
 
 Live prices, broker connections, trading, tax optimization, and historical simulations are outside this MVP.

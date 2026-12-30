@@ -22,10 +22,12 @@ const SAMPLE_FUND_HOLDINGS = [
   { fund_name: "Flexi Cap Fund", stock_symbol: "TCS", stock_name: "Tata Consultancy Services", weight_percentage: 5 },
 ];
 
-const TARGET_ALLOCATIONS = { stock: 60, mutual_fund: 25, gold: 5, fixed_deposit: 10 };
-const ASSET_TYPE_LIMITS = { stock: 65 };
+const DEMO_TARGETS = { stock: 60, mutual_fund: 25, gold: 5, fixed_deposit: 10 };
+const ASSET_TYPES = ["stock", "mutual_fund", "gold", "liquid_fund", "fixed_deposit"];
+const MAX_REPORT_FINDINGS = 20;
+const MAX_QUESTION_FINDINGS = 100;
 const PALETTE = ["#42886f", "#86b694", "#d3a64d", "#8598bd", "#d17e69", "#9f8bc3", "#6f9bb0"];
-const state = { holdings: [], fundHoldings: [], diagnosis: null, portfolioName: "", chatHistory: [] };
+const state = { holdings: [], fundHoldings: [], diagnosis: null, portfolioName: "", chatHistory: [], demoTargets: false };
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
@@ -46,7 +48,38 @@ function clearNotice() {
   $("notice").classList.remove("error");
 }
 
-function setPortfolio(holdings, name, fundHoldings = [], notes = []) {
+function targetEntries() {
+  return [...document.querySelectorAll("#targetFields input")].map((input) => [input.dataset.type, input.value]);
+}
+
+function updateTargetStatus() {
+  try {
+    const count = Object.keys(window.readTargets(targetEntries())).length;
+    $("targetStatus").textContent = !count ? "· Off" : state.demoTargets ? "· On, using demo targets" : "· On";
+  } catch {
+    $("targetStatus").textContent = "· Needs fixing";
+  }
+}
+
+function renderTargets(holdings, targets) {
+  const types = [...new Set([...ASSET_TYPES, ...holdings.map((holding) => holding.asset_type.trim().toLowerCase())])];
+  $("targetFields").innerHTML = types.map((type) => `
+    <label>${escapeHtml(labelFor(type))}<span><input type="number" min="0" max="100" step="any" inputmode="decimal" data-type="${escapeHtml(type)}" value="${targets[type] ?? ""}" />%</span></label>`).join("");
+  $("targetSettings").hidden = false;
+  updateTargetStatus();
+}
+
+function targetsChanged() {
+  state.demoTargets = false;
+  updateTargetStatus();
+  if (state.diagnosis) showNotice("Your targets changed. Run diagnosis again to update the score.");
+}
+
+function setPortfolio(holdings, name, fundHoldings = [], notes = [], demoTargets = null) {
+  // Demo targets never carry over to someone's own file. Targets they typed do.
+  const kept = state.demoTargets ? {} : Object.fromEntries(targetEntries().filter(([, text]) => text.trim() !== ""));
+  state.demoTargets = Boolean(demoTargets);
+  renderTargets(holdings, demoTargets ?? kept);
   state.holdings = holdings;
   state.fundHoldings = fundHoldings;
   state.portfolioName = name;
@@ -238,14 +271,6 @@ function renderDiagnosis(data) {
   showNotice(`Diagnosis complete for ${state.portfolioName}. Findings are deterministic and use the configured thresholds.`);
 }
 
-function currentAIContext() {
-  return {
-    portfolio: state.diagnosis.portfolio,
-    health_score: state.diagnosis.health_score,
-    findings: state.diagnosis.findings,
-  };
-}
-
 async function postToAI(path, payload) {
   const baseUrl = $("aiUrl").value.trim().replace(/\/+$/, "");
   if (!baseUrl) throw new Error("Enter the AI service URL in API settings.");
@@ -268,7 +293,9 @@ async function postToAI(path, payload) {
   return data;
 }
 
-function renderAIReport(report) {
+function renderAIReport(report, omittedFindings) {
+  $("aiReportScope").hidden = !omittedFindings;
+  $("aiReportScope").textContent = `This explains the ${report.risk_explanations.length} most serious of ${report.risk_explanations.length + omittedFindings} findings.`;
   $("aiReportEmpty").hidden = true;
   $("aiReportLoading").hidden = true;
   $("aiReportContent").hidden = false;
@@ -291,8 +318,9 @@ async function generateAIReport() {
   $("aiReportLoading").hidden = false;
   clearNotice();
   try {
-    const report = await postToAI("/api/ai/report", { context: currentAIContext() });
-    renderAIReport(report);
+    const context = window.buildAIContext(state.diagnosis, MAX_REPORT_FINDINGS);
+    const report = await postToAI("/api/ai/report", { context });
+    renderAIReport(report, context.omitted_findings);
   } catch (error) {
     $("aiReportLoading").hidden = true;
     $("aiReportEmpty").textContent = error.message;
@@ -325,7 +353,7 @@ async function askPortfolioQuestion(question) {
   $("askButton").setAttribute("aria-busy", "true");
   $("askButton").textContent = "…";
   try {
-    const result = await postToAI("/api/ai/ask", { context: currentAIContext(), question: normalizedQuestion });
+    const result = await postToAI("/api/ai/ask", { context: window.buildAIContext(state.diagnosis, MAX_QUESTION_FINDINGS), question: normalizedQuestion });
     state.chatHistory.push({ role: "assistant", text: result.answer });
   } catch (error) {
     state.chatHistory.push({ role: "assistant", text: error.message });
@@ -341,6 +369,14 @@ async function askPortfolioQuestion(question) {
 
 async function runDiagnosis() {
   if (!state.holdings.length) return;
+  let targets;
+  try {
+    targets = window.readTargets(targetEntries());
+  } catch (error) {
+    $("targetSettings").open = true;
+    showNotice(error.message, true);
+    return;
+  }
   const button = $("analyzeButton");
   const original = button.innerHTML;
   button.disabled = true;
@@ -356,8 +392,7 @@ async function runDiagnosis() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         holdings: state.holdings,
-        target_allocations: TARGET_ALLOCATIONS,
-        asset_type_limits: ASSET_TYPE_LIMITS,
+        target_allocations: targets,
         fund_holdings: state.fundHoldings,
       }),
     });
@@ -376,7 +411,7 @@ async function runDiagnosis() {
   }
 }
 
-$("demoButton").addEventListener("click", () => setPortfolio(SAMPLE_HOLDINGS, "Demo portfolio · approx. ₹25 lakh", SAMPLE_FUND_HOLDINGS));
+$("demoButton").addEventListener("click", () => setPortfolio(SAMPLE_HOLDINGS, "Demo portfolio · approx. ₹25 lakh", SAMPLE_FUND_HOLDINGS, [], DEMO_TARGETS));
 $("uploadButton").addEventListener("click", () => $("csvFile").click());
 $("csvFile").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
@@ -401,7 +436,7 @@ $("csvFile").addEventListener("change", async (event) => {
             method: "POST",
             headers: {
               "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-              "X-Filename": file.name,
+              "X-Filename": encodeURIComponent(file.name),
             },
             body: file,
           });
@@ -428,6 +463,11 @@ $("csvFile").addEventListener("change", async (event) => {
   }
 });
 $("analyzeButton").addEventListener("click", runDiagnosis);
+$("targetFields").addEventListener("input", targetsChanged);
+$("clearTargets").addEventListener("click", () => {
+  document.querySelectorAll("#targetFields input").forEach((input) => { input.value = ""; });
+  targetsChanged();
+});
 $("aiReportButton").addEventListener("click", generateAIReport);
 $("askForm").addEventListener("submit", (event) => {
   event.preventDefault();

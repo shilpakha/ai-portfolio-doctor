@@ -55,6 +55,9 @@ class AIContext(BaseModel):
     portfolio: PortfolioData
     health_score: int = Field(ge=0, le=100)
     findings: list[PortfolioFinding] = Field(max_length=100)
+    # How many smaller items the dashboard left out of a large portfolio.
+    omitted_holdings: int = Field(default=0, ge=0)
+    omitted_findings: int = Field(default=0, ge=0)
 
 
 class AIReportRequest(BaseModel):

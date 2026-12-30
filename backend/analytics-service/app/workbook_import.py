@@ -1,4 +1,5 @@
-from collections import Counter, defaultdict
+from collections import Counter
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import posixpath
@@ -16,7 +17,10 @@ SOURCE_TABS = {
     "Gold": "gold",
     "Liquid Funds": "liquid_fund",
 }
+DATE_HEADERS = ("date", "transaction date", "trade date", "purchase date", "buy date")
 TRANSACTION_TYPES = {"BUY", "SIP", "SELL", "BONUS", "SPLIT"}
+DATE_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y")
+MAX_COLUMNS = 16384  # Excel's own limit
 ZERO = Decimal("0")
 MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 DOC_REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -34,6 +38,8 @@ def _column_index(cell_reference: str) -> int:
     index = 0
     for letter in letters.group(0):
         index = index * 26 + ord(letter) - ord("A") + 1
+        if index > MAX_COLUMNS:
+            raise WorkbookImportError("The workbook contains a cell with an invalid reference.")
     return index - 1
 
 
@@ -137,6 +143,64 @@ def _decimal(value: object, *, sheet: str, row_number: int, label: str) -> Decim
     return result
 
 
+def _date(value: object) -> date | None:
+    """Read an Excel date number or a day-first text date. Returns None if it is neither."""
+    text = str(value or "").strip()
+    try:
+        serial = float(text)
+        return date(1899, 12, 30) + timedelta(days=int(serial)) if 1 <= serial < 2958466 else None
+    except ValueError:
+        pass
+    for style in DATE_FORMATS:
+        try:
+            return datetime.strptime(text.split("T")[0].removesuffix(" 00:00:00"), style).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _running_cost(transactions: list[dict]) -> Decimal | None:
+    """Cost of the shares still held, taking each sale out at the average cost at that moment.
+
+    Returns None when a sale comes before the shares were bought, so the order must be wrong.
+    """
+    shares = cost = ZERO
+    for item in transactions:
+        if not item["is_sale"]:
+            shares += item["quantity"]
+            cost += item["cost"]
+        elif item["quantity"] > shares:
+            return None
+        elif item["quantity"] == shares:
+            shares = cost = ZERO
+        else:
+            cost -= cost * item["quantity"] / shares
+            shares -= item["quantity"]
+    return cost
+
+
+def _cost_basis(transactions: list[dict]) -> tuple[Decimal, str]:
+    """Return the cost of the open shares, and how the order of the transactions was decided."""
+    if not any(item["is_sale"] for item in transactions):
+        return sum((item["cost"] for item in transactions), ZERO), "no_sales"
+
+    if all(item["date"] for item in transactions):
+        by_date = sorted(transactions, key=lambda item: item["date"])
+        buys_first = sorted(transactions, key=lambda item: (item["date"], item["is_sale"]))
+        attempts = [(by_date, "dates"), (buys_first, "dates")]
+    else:
+        attempts = [(transactions, "rows"), (transactions[::-1], "rows_reversed")]
+    for ordered, method in attempts:
+        cost = _running_cost(ordered)
+        if cost is not None:
+            return cost, method
+
+    bought = [item for item in transactions if not item["is_sale"]]
+    shares = sum((item["quantity"] for item in bought), ZERO)
+    sold = sum((item["quantity"] for item in transactions if item["is_sale"]), ZERO)
+    return sum((item["cost"] for item in bought), ZERO) * (shares - sold) / shares, "pooled"
+
+
 def _read_rows(sheet_rows: list[tuple], sheet_name: str) -> tuple[dict[str, int], list[tuple[int, tuple]]]:
     if not sheet_rows:
         raise WorkbookImportError(f"The {sheet_name} tab is empty.")
@@ -158,6 +222,9 @@ def _read_rows(sheet_rows: list[tuple], sheet_name: str) -> tuple[dict[str, int]
             missing.append(" or ".join(names))
         else:
             columns[field] = match
+    date_column = next((headers[name] for name in DATE_HEADERS if name in headers), None)
+    if date_column is not None:
+        columns["date"] = date_column
     if missing:
         raise WorkbookImportError(
             f"The {sheet_name} tab is missing required columns: {', '.join(missing)}."
@@ -238,27 +305,28 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
                 {
                     "name": name,
                     "asset_type": SOURCE_TABS[sheet_name],
-                    "shares_added": ZERO,
-                    "shares_sold": ZERO,
-                    "cash_invested": ZERO,
+                    "transactions": [],
                     "prices": [],
                 },
             )
-            if transaction_type in {"BUY", "SIP"}:
-                position["shares_added"] += quantity
-                position["cash_invested"] += invested_value if invested_value > ZERO else quantity * buy_price
-            elif transaction_type in {"BONUS", "SPLIT"}:
-                position["shares_added"] += quantity
-                position["cash_invested"] += invested_value
-            else:  # SELL
-                position["shares_sold"] += quantity
-
+            cost = invested_value
+            if transaction_type in {"BUY", "SIP"} and invested_value == ZERO:
+                cost = quantity * buy_price
+            position["transactions"].append({
+                "date": _date(row[columns["date"]]) if "date" in columns and columns["date"] < len(row) else None,
+                "is_sale": transaction_type == "SELL",
+                "quantity": quantity,
+                "cost": cost,
+            })
             position["prices"].append(current_price)
             transaction_rows += 1
 
     holdings: list[HoldingInput] = []
+    order_methods: Counter[str] = Counter()
     for position in positions.values():
-        remaining_quantity = position["shares_added"] - position["shares_sold"]
+        remaining_quantity = sum(
+            (-item["quantity"] if item["is_sale"] else item["quantity"] for item in position["transactions"]), ZERO
+        )
         if remaining_quantity < ZERO:
             raise WorkbookImportError(
                 f"{position['name']}: sold quantity exceeds the quantity acquired. Check the transaction rows."
@@ -267,10 +335,9 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
             closed_positions += 1
             continue
 
-        shares_added = position["shares_added"]
-        if shares_added <= ZERO:
-            raise WorkbookImportError(f"{position['name']}: no acquired quantity was found for an open position.")
-        average_cost = position["cash_invested"] / shares_added
+        cost, method = _cost_basis(position["transactions"])
+        order_methods[method] += 1
+        average_cost = cost / remaining_quantity
         price_counts = Counter(position["prices"])
         highest_count = max(price_counts.values())
         current_price = next(price for price in reversed(position["prices"]) if price_counts[price] == highest_count)
@@ -294,9 +361,21 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
 
     holdings.sort(key=lambda holding: (holding.asset_type, holding.asset_name.casefold()))
     notes = [
-        "Buy and SIP rows add shares and invested value. Sells reduce open shares. Bonus and split rows add shares with their recorded invested value.",
-        "Remaining cost basis uses a pooled weighted average across acquired shares. This is a portfolio summary, not tax-lot accounting.",
+        "Buy and SIP rows add shares and invested value. Bonus and split rows add shares with their recorded invested value.",
+        "Each sale removes shares at their average cost at that time. This is a portfolio summary, not tax-lot accounting.",
     ]
+    if order_methods["rows"]:
+        notes.append(
+            f"{order_methods['rows']} position(s) with sales had no usable dates, so rows were read from top to bottom, oldest first."
+        )
+    if order_methods["rows_reversed"]:
+        notes.append(
+            f"{order_methods['rows_reversed']} position(s) with sales had no usable dates and looked newest first, so rows were read from bottom to top."
+        )
+    if order_methods["pooled"]:
+        notes.append(
+            f"Check the purchase price of {order_methods['pooled']} position(s): sales appear before purchases, so one average across all purchases was used."
+        )
     if "Combined Report" in workbook_sheets:
         notes.append("Combined Report was ignored because it repeats transaction data from the individual asset tabs.")
     if "Dividend" in workbook_sheets:

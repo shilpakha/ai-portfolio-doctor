@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   <script src="csv.js" defer></script>
+  <script src="logic.js" defer></script>
   <script src="app.js" defer></script>
   </head>
   <body>
@@ -76,6 +77,12 @@
           <span>Values use the prices in your file</span>
         </div>
         <ul id="importNotes" class="import-notes" hidden></ul>
+        <details id="targetSettings" class="target-settings" hidden>
+          <summary>Compare with my target mix <span id="targetStatus"></span></summary>
+          <p>Enter the share you want in each type, adding up to 100%. Leave every box blank to skip this check.</p>
+          <div id="targetFields" class="target-fields"></div>
+          <button id="clearTargets" class="button button-secondary" type="button">Clear targets</button>
+        </details>
 
         <section class="metric-grid" aria-label="Portfolio summary">
           <article class="metric-card metric-card-primary">
@@ -139,7 +146,7 @@
             </div>
             <div id="scoreContent" class="score-content" hidden>
               <div class="score-display">
-                <div id="scoreRing" class="score-ring"><div class="score-ring-inner"><strong id="healthScore">—</strong><span>OUT OF 100</span></div></div>
+                <div id="scoreRing" class="score-ring"><div class="score-ring-inner"><strong id="healthScore">—</strong><span>out of 100</span></div></div>
                 <div class="score-explainer"><strong id="scoreLabel">Portfolio checked</strong><p id="scoreDescription">Your score reflects the number and severity of deterministic findings.</p></div>
               </div>
               <div class="score-breakdown">
@@ -149,6 +156,16 @@
                 <div><span class="severity-dot dot-info"></span><span>Info</span><strong id="infoCount">0</strong></div>
               </div>
             </div>
+            <details class="score-rules">
+              <summary>How the score works</summary>
+              <p>It starts at 100. Each high finding takes off 15 points, each medium 7 and each low 3. Information notes take off nothing.</p>
+              <ul>
+                <li><strong>High:</strong> one share is over 20% of the portfolio, or one sector of your shares is over 35%.</li>
+                <li><strong>Medium:</strong> two funds overlap by 25% or more.</li>
+                <li><strong>Low:</strong> a share has no sector.</li>
+                <li><strong>Your targets, if you set them:</strong> medium when a type is more than 5 points away, high when more than 10.</li>
+              </ul>
+            </details>
             <div class="score-footnote">A demo signal based on configured rules, not investment advice.</div>
           </article>
         </section>
@@ -180,7 +197,7 @@
             </div>
             <div id="findingsEmpty" class="findings-empty"><span class="empty-sparkle">✳</span><strong>No diagnosis yet</strong><p>Run the checks to see portfolio risks and data warnings.</p></div>
             <div id="findingsList" class="findings-list" hidden></div>
-            <div class="findings-footnote">Findings use the thresholds in the diagnosis request.</div>
+            <div class="findings-footnote">The limits are listed under “How the score works”.</div>
           </article>
         </section>
 
@@ -196,6 +213,7 @@
             <div id="aiReportEmpty" class="ai-report-empty">Run a diagnosis first, then generate a summary and explanations grounded in its findings.</div>
             <div id="aiReportLoading" class="ai-loading" hidden><span class="loading-orbit"></span> Preparing your portfolio explanation…</div>
             <div id="aiReportContent" class="ai-report-content" hidden>
+              <p id="aiReportScope" class="ai-scope" hidden></p>
               <div class="ai-summary-label"><span>✦</span> PORTFOLIO SUMMARY</div>
               <p id="aiSummary" class="ai-summary"></p>
               <div class="ai-detail-grid">
