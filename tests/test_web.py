@@ -87,3 +87,17 @@ def test_an_oversized_body_is_read_before_the_refusal():
 
 def test_reading_stops_when_a_body_is_far_too_big():
     assert send_chunks(1000).count("read") == 9
+
+
+def test_sample_workbook_downloads_and_imports():
+    sample = client.get("/sample-portfolio.xlsx")
+    assert sample.status_code == 200
+    data = upload(sample.content).json()
+    holdings = {item["asset_name"]: item for item in data["holdings"]}
+    assert data["open_positions"] == 8
+    assert float(holdings["Example Bank"]["purchase_price"]) == 700
+    assert float(holdings["Example Medicines"]["purchase_price"]) == 1000  # Sold out, then bought again
+    assert holdings["Example Energy"]["sector"] == "Energy"
+    assert not any("no sector" in note for note in data["notes"])
+    result = client.post("/api/analytics/diagnose", json={"holdings": data["holdings"]}).json()
+    assert 0 < result["health_score"] <= 100

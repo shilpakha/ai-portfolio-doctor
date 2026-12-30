@@ -30,7 +30,7 @@ From the project root, serve the dashboard on the allowed local origin:
 python -m http.server 5173 --directory frontend
 ```
 
-Open `http://localhost:5173`. Use **Load demo portfolio** to see the sample dashboard, or upload a CSV and run diagnosis. The dashboard sends holdings to `POST /api/analytics/diagnose`; mutual fund overlap details are included with the built-in demo data. After diagnosis, **Generate explanation** and **Portfolio Q&A** call the AI service. The API key stays on the server and is never sent to the browser.
+Open `http://localhost:5173`. Use **Load demo portfolio** to see the sample results, or upload a file and run diagnosis. The dashboard sends holdings to `POST /api/analytics/diagnose`; mutual fund overlap details are included with the built-in demo data. After diagnosis, **Generate explanation** and **Portfolio Q&A** call the AI service. The API key stays on the server and is never sent to the browser.
 
 ## Excel transaction workbook
 
@@ -40,7 +40,7 @@ Add an optional `Date` column (also accepted: `Transaction Date`, `Trade Date`, 
 
 Fully sold positions are excluded. It ignores `Combined Report` to avoid double-counting the individual tabs and ignores `Dividend` because it is not an open holding. Review the generated holding preview and import notes before running diagnosis. This cost basis is for portfolio summary, not tax-lot accounting.
 
-The workbook format does not include stock sectors. The importer leaves those values blank and the diagnosis shows a data warning; it does not guess sector classifications. Workbook upload is limited to 20 MB.
+Add an optional `Sector` (or `Industry`) column to the `Stock` tab to include sectors. The importer does not guess them. Shares without a sector are left out of the sector check, which does not change the score; you can set them under **Choose sectors for your shares** and run the diagnosis again. [sample-portfolio.xlsx](sample-portfolio.xlsx) shows the format with made-up companies and prices. Workbook upload is limited to 20 MB.
 
 The analytics and AI APIs allow browser requests from `localhost:5173` and `127.0.0.1:5173`. If you serve the page on another origin, add that origin to both services' CORS configuration. AI explanations and answers use only the submitted diagnosis; they do not use live prices or external market data.
 

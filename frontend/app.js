@@ -22,6 +22,7 @@ const SAMPLE_FUND_HOLDINGS = [
   { fund_name: "Flexi Cap Fund", stock_symbol: "TCS", stock_name: "Tata Consultancy Services", weight_percentage: 5 },
 ];
 
+const $ = (id) => document.getElementById(id);
 const HOSTED = Boolean(window.PORTFOLIO_DOCTOR?.hosted);
 const MAX_HOSTED_BYTES = 4 * 1024 * 1024;
 const DEMO_TARGETS = { stock: 60, mutual_fund: 25, gold: 5, fixed_deposit: 10 };
@@ -29,11 +30,11 @@ const ASSET_TYPES = ["stock", "mutual_fund", "gold", "liquid_fund", "fixed_depos
 const MAX_REPORT_FINDINGS = 20;
 const MAX_QUESTION_FINDINGS = 100;
 const PALETTE = ["#42886f", "#86b694", "#d3a64d", "#8598bd", "#d17e69", "#9f8bc3", "#6f9bb0"];
-const state = { holdings: [], fundHoldings: [], diagnosis: null, portfolioName: "", chatHistory: [], demoTargets: false };
+const state = { holdings: [], fundHoldings: [], diagnosis: null, portfolioName: "", chatHistory: [], demoTargets: false, run: 0 };
+const ANALYZE_LABEL = $("analyzeButton").innerHTML;
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
-const $ = (id) => document.getElementById(id);
 const money = (value) => currency.format(value ?? 0);
 const signedMoney = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${money(Math.abs(value ?? 0))}`;
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -77,12 +78,47 @@ function targetsChanged() {
   if (state.diagnosis) showNotice("Your targets changed. Run diagnosis again to update the score.");
 }
 
+function updateSectorStatus() {
+  const missing = window.sharesForSectors(state.holdings).filter((share) => share.missing).length;
+  $("sectorStatus").textContent = missing ? `· ${missing} without a sector` : "· All set";
+}
+
+function renderSectors() {
+  const shares = window.sharesForSectors(state.holdings);
+  const options = window.sectorOptions(state.holdings);
+  $("sectorSettings").hidden = shares.length === 0;
+  $("sectorSettings").open = false;
+  $("sectorFields").innerHTML = shares.map(({ holding, index }) => {
+    const current = (holding.sector || "").trim().toLowerCase();
+    return `<label>${escapeHtml(holding.asset_name)}<select data-index="${index}"><option value="">Not set</option>${options.map((name) =>
+      `<option${name.toLowerCase() === current ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></label>`;
+  }).join("");
+  updateSectorStatus();
+}
+
+function sectorChanged(event) {
+  const holding = state.holdings[Number(event.target.dataset.index)];
+  if (!holding) return;
+  holding.sector = event.target.value || null;
+  updateSectorStatus();
+  if (state.diagnosis) showNotice("Your sectors changed. Run diagnosis again to update the score.");
+}
+
+function setAnalyzing(busy) {
+  const button = $("analyzeButton");
+  button.disabled = busy;
+  button.toggleAttribute("aria-busy", busy);
+  button.innerHTML = busy ? '<span class="button-sparkle">◌</span> Analyzing…' : ANALYZE_LABEL;
+}
+
 function setPortfolio(holdings, name, fundHoldings = [], notes = [], demoTargets = null) {
   // Demo targets never carry over to someone's own file. Targets they typed do.
   const kept = state.demoTargets ? {} : Object.fromEntries(targetEntries().filter(([, text]) => text.trim() !== ""));
   state.demoTargets = Boolean(demoTargets);
   renderTargets(holdings, demoTargets ?? kept);
-  state.holdings = holdings;
+  state.run += 1; // Ignore a diagnosis still running for the previous portfolio
+  state.holdings = holdings.map((holding) => ({ ...holding }));
+  renderSectors();
   state.fundHoldings = fundHoldings;
   state.portfolioName = name;
   state.diagnosis = null;
@@ -92,7 +128,7 @@ function setPortfolio(holdings, name, fundHoldings = [], notes = [], demoTargets
   $("holdingCount").textContent = `${holdings.length} holding${holdings.length === 1 ? "" : "s"}`;
   $("importNotes").hidden = notes.length === 0;
   $("importNotes").innerHTML = notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("");
-  $("analyzeButton").disabled = false;
+  setAnalyzing(false);
   clearNotice();
   resetDashboard();
   resetAI();
@@ -180,7 +216,7 @@ function renderAllocations(allocationData, currentValue) {
       <span class="legend-value">${number.format(item.percentage)}%<span>${money(item.current_value)}</span></span>
     </div>`).join("") || '<div class="muted-empty">No asset allocation data.</div>';
 
-  const sectors = allocationData.by_sector;
+  const sectors = allocationData.by_sector.map((item) => (item.name === "Unspecified" ? { ...item, name: "No sector given" } : item));
   const visibleSectors = sectors.slice(0, 5);
   $("sectorAllocation").innerHTML = visibleSectors.length ? visibleSectors.map((item) => `
     <div class="sector-row" title="${escapeHtml(item.name)}: ${number.format(item.percentage)}%">
@@ -229,8 +265,10 @@ function renderScore(score, findings) {
   const count = (severity) => findings.filter((finding) => finding.severity === severity).length;
   $("highCount").textContent = String(count("high"));
   $("mediumCount").textContent = String(count("medium"));
-  $("lowCount").textContent = String(count("low"));
   $("infoCount").textContent = String(count("informational"));
+  const incomplete = findings.find((finding) => finding.rule === "missing_sector");
+  $("sectorNote").hidden = !incomplete;
+  $("sectorNoteText").textContent = incomplete ? `This score is incomplete. ${incomplete.description}` : "";
 }
 
 function renderFindings(findings) {
@@ -369,7 +407,7 @@ async function askPortfolioQuestion(question) {
   }
 }
 
-async function runDiagnosis() {
+async function runDiagnosis(message) {
   if (!state.holdings.length) return;
   let targets;
   try {
@@ -379,11 +417,8 @@ async function runDiagnosis() {
     showNotice(error.message, true);
     return;
   }
-  const button = $("analyzeButton");
-  const original = button.innerHTML;
-  button.disabled = true;
-  button.setAttribute("aria-busy", "true");
-  button.innerHTML = '<span class="button-sparkle">◌</span> Analyzing…';
+  const run = (state.run += 1);
+  setAnalyzing(true);
   clearNotice();
   try {
     const baseUrl = $("apiUrl").value.trim().replace(/\/+$/, "");
@@ -399,21 +434,27 @@ async function runDiagnosis() {
       }),
     });
     const data = await response.json().catch(() => ({}));
+    if (run !== state.run) return;
     if (!response.ok) {
       const detail = Array.isArray(data.detail) ? data.detail.map((item) => item.msg).join("; ") : data.detail;
       throw new Error(detail || `Analytics service returned HTTP ${response.status}.`);
     }
     renderDiagnosis(data);
+    if (message) showNotice(message);
   } catch (error) {
+    if (run !== state.run) return;
     showNotice(HOSTED ? `Diagnosis did not finish. ${error.message}` : `${error.message} Start the analytics service and check the API URL if needed.`, true);
   } finally {
-    button.disabled = false;
-    button.removeAttribute("aria-busy");
-    button.innerHTML = original;
+    if (run === state.run) setAnalyzing(false);
   }
 }
 
-$("demoButton").addEventListener("click", () => setPortfolio(SAMPLE_HOLDINGS, "Demo portfolio · approx. ₹25 lakh", SAMPLE_FUND_HOLDINGS, [], DEMO_TARGETS));
+function showDemo() {
+  setPortfolio(SAMPLE_HOLDINGS, "Demo portfolio · approx. ₹25 lakh", SAMPLE_FUND_HOLDINGS, [], DEMO_TARGETS);
+  return runDiagnosis("These are the results for a demo portfolio with example prices. Upload a CSV or Excel file to check another one.");
+}
+
+$("demoButton").addEventListener("click", showDemo);
 $("uploadButton").addEventListener("click", () => $("csvFile").click());
 $("csvFile").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
@@ -465,7 +506,13 @@ $("csvFile").addEventListener("change", async (event) => {
     event.target.value = "";
   }
 });
-$("analyzeButton").addEventListener("click", runDiagnosis);
+$("analyzeButton").addEventListener("click", () => runDiagnosis());
+$("sectorFields").addEventListener("change", sectorChanged);
+$("openSectors").addEventListener("click", () => {
+  $("sectorSettings").open = true;
+  $("sectorSettings").scrollIntoView({ block: "center" });
+  $("sectorFields").querySelector("select")?.focus({ preventScroll: true });
+});
 $("targetFields").addEventListener("input", targetsChanged);
 $("clearTargets").addEventListener("click", () => {
   document.querySelectorAll("#targetFields input").forEach((input) => { input.value = ""; });
@@ -507,4 +554,5 @@ if (HOSTED) {
   $("apiSettings").hidden = true;
   $("explain").hidden = true;
   $("privacyNote").hidden = false;
+  showDemo();
 }

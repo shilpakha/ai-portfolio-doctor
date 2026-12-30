@@ -107,3 +107,16 @@ def test_file_name_in_another_alphabet_is_accepted():
         headers={"X-Filename": "%E0%A4%AA%E0%A5%8B%E0%A4%B0%E0%A5%8D%E0%A4%9F.xlsx"},
     )
     assert response.status_code == 200
+
+
+def test_optional_sector_column_is_read_and_excel_errors_are_ignored():
+    rows = [[*trade("BUY", 10, 100), "#N/A"], [*trade("BUY", 10, 100), " Energy "]]
+    holding, notes = only_holding(rows, [*HEADERS, "Sector"])
+    assert holding.sector == "Energy"
+    assert "no sector" not in notes
+
+
+def test_missing_sectors_are_mentioned_in_the_notes():
+    holding, notes = only_holding([trade("BUY", 10, 100)])
+    assert holding.sector is None
+    assert "1 share(s) have no sector" in notes

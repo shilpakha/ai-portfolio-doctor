@@ -23,6 +23,7 @@ SOURCE_TABS = {
     "Liquid Funds": "liquid_fund",
 }
 DATE_HEADERS = ("date", "transaction date", "trade date", "purchase date", "buy date")
+SECTOR_HEADERS = ("sector", "industry")
 TRANSACTION_TYPES = {"BUY", "SIP", "SELL", "BONUS", "SPLIT"}
 DATE_FORMATS = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%d-%b-%Y", "%d %b %Y", "%d-%b-%y")
 MAX_COLUMNS = 16384  # Excel's own limit
@@ -239,6 +240,9 @@ def _read_rows(sheet_rows: list[tuple], sheet_name: str) -> tuple[dict[str, int]
     date_column = next((headers[name] for name in DATE_HEADERS if name in headers), None)
     if date_column is not None:
         columns["date"] = date_column
+    sector_column = next((headers[name] for name in SECTOR_HEADERS if name in headers), None)
+    if sector_column is not None:
+        columns["sector"] = sector_column
     if missing:
         raise WorkbookImportError(
             f"The {sheet_name} tab is missing required columns: {', '.join(missing)}."
@@ -323,6 +327,7 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
                     "asset_type": SOURCE_TABS[sheet_name],
                     "transactions": [],
                     "prices": [],
+                    "sector": None,
                 },
             )
             cost = invested_value
@@ -335,6 +340,10 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
                 "cost": cost,
             })
             position["prices"].append(current_price)
+            if "sector" in columns and columns["sector"] < len(row):
+                sector = str(row[columns["sector"]] or "").strip()
+                if sector and not sector.startswith("#"):  # Skip Excel errors such as #N/A
+                    position["sector"] = position["sector"] or sector
             transaction_rows += 1
 
     holdings: list[HoldingInput] = []
@@ -365,14 +374,14 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
                 asset_name=position["name"],
                 asset_type=position["asset_type"],
                 symbol=position["name"],
-                sector=None,
+                sector=position["sector"],
                 quantity=remaining_quantity,
                 purchase_price=average_cost,
                 current_price=current_price,
             )
         except ValidationError as error:
             raise WorkbookImportError(
-                f"{position['name'][:60]}: the name is too long, or its quantity or price is too large."
+                f"{position['name'][:60]}: the name or sector is too long, or its quantity or price is too large."
             ) from error
         holdings.append(holding)
 
@@ -404,8 +413,9 @@ def import_portfolio_workbook(contents: bytes) -> WorkbookImportResponse:
     other_tabs = [name for name in workbook_sheets if name not in known_tabs]
     if other_tabs:
         notes.append(f"Other tabs were ignored: {', '.join(other_tabs)}.")
-    if any(holding.asset_type == "stock" for holding in holdings):
-        notes.append("The Stock tab has no sector column. Stock sector warnings will appear until sector data is supplied.")
+    without_sector = sum(holding.asset_type == "stock" and not holding.sector for holding in holdings)
+    if without_sector:
+        notes.append(f"{without_sector} share(s) have no sector. Choose sectors on the dashboard, or add a Sector column to the Stock tab.")
     if closed_positions:
         notes.append(f"{closed_positions} fully sold position(s) were excluded from the open holdings.")
     if inconsistent_price_groups:

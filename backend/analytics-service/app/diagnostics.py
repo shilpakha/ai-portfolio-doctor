@@ -62,6 +62,7 @@ def _add_concentration_findings(
     sector_names: dict[str, str] = {}
     sector_holdings: dict[str, set[str]] = defaultdict(set)
     missing_sector_names: set[str] = set()
+    missing_sector_value = ZERO
     total_value = Decimal(str(portfolio.totals.current_value))
 
     for holding in request.holdings:
@@ -73,6 +74,7 @@ def _add_concentration_findings(
 
             if not _key(holding.sector):
                 missing_sector_names.add(holding.asset_name)
+                missing_sector_value += value
             else:
                 sector_key = _key(holding.sector)
                 sector_values[sector_key] += value
@@ -81,12 +83,14 @@ def _add_concentration_findings(
 
     if missing_sector_names:
         names = sorted(missing_sector_names, key=str.casefold)
+        weight = missing_sector_value / total_value * 100 if total_value else ZERO
+        count = "1 share has" if len(names) == 1 else f"{len(names)} shares have"
         findings.append(
             _finding(
                 "missing_sector",
-                "low",
-                "Stock sector data is missing",
-                f"Sector information is missing for {len(names)} stock position(s). Sector concentration checks cover only positions with a sector.",
+                "informational",
+                "Sector check is incomplete",
+                f"{count} no sector ({weight:.2f}% of the portfolio), so the sector check left them out. No points were taken off for this.",
                 related=names,
             )
         )

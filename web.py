@@ -22,6 +22,7 @@ PAGES = {
     "/styles.css": ("styles.css", "text/css"),
     "/csv.js": ("csv.js", "text/javascript"),
     "/logic.js": ("logic.js", "text/javascript"),
+    "/sample-portfolio.xlsx": ("sample-portfolio.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     "/app.js": ("app.js", "text/javascript"),
 }
 API_PATHS = {"/api/analytics/diagnose", "/api/analytics/import-workbook"}

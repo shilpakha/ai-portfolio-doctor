@@ -26,3 +26,21 @@ test("a large portfolio is cut to the most serious findings and largest holdings
   assert.equal(context.omitted_holdings, 50);
   assert.equal(diagnosis.findings.length, 125);
 });
+
+test("sector choices include the names the shares use, once each", () => {
+  const { sectorOptions } = require("./logic.js");
+  const options = sectorOptions([
+    { asset_type: "stock", sector: "energy" }, { asset_type: "stock", sector: "Space Travel" },
+    { asset_type: "stock", sector: null }, { asset_type: "mutual_fund", sector: "Diversified" },
+  ]);
+  assert.ok(!options.includes("Diversified"));
+  assert.equal(options.filter((name) => name.toLowerCase() === "energy").length, 1);
+  assert.ok(options.includes("Space Travel") && options.includes("Banking"));
+});
+
+test("only shares are listed for sectors, missing ones first and then the largest", () => {
+  const { sharesForSectors } = require("./logic.js");
+  const share = (asset_name, asset_type, sector, current_price) => ({ asset_name, asset_type, sector, quantity: 1, current_price });
+  const list = sharesForSectors([share("A", "stock", "Energy", 90), share("Fund", "mutual_fund", null, 99), share("B", "Stock", " ", 1), share("C", "stock", null, 5)]);
+  assert.deepEqual(list.map(({ holding, index }) => [holding.asset_name, index]), [["C", 3], ["B", 2], ["A", 0]]);
+});

@@ -21,6 +21,30 @@
     return targets;
   }
 
+  const COMMON_SECTORS = [
+    "Automobile", "Banking", "Capital Goods", "Cement", "Chemicals", "Consumer Goods", "Energy", "Financial Services",
+    "Healthcare", "Information Technology", "Infrastructure", "Media", "Metals", "Power", "Real Estate", "Retail", "Telecom", "Textiles",
+  ];
+
+  /** The sector names to offer: the common ones plus any others the shares already use. */
+  function sectorOptions(holdings) {
+    const options = new Map();
+    for (const name of [...sharesForSectors(holdings).map(({ holding }) => (holding.sector || "").trim()), ...COMMON_SECTORS]) {
+      if (name && !options.has(name.toLowerCase())) options.set(name.toLowerCase(), name);
+    }
+    return [...options.values()].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** Shares only, with their place in the list. Missing sectors come first, then the largest. */
+  function sharesForSectors(holdings) {
+    const missing = (holding) => !(holding.sector || "").trim();
+    const value = (holding) => Number(holding.quantity) * Number(holding.current_price);
+    return holdings
+      .map((holding, index) => ({ holding, index, missing: missing(holding) }))
+      .filter(({ holding }) => holding.asset_type.trim().toLowerCase() === "stock")
+      .sort((a, b) => b.missing - a.missing || value(b.holding) - value(a.holding));
+  }
+
   /** Keep a large portfolio within the AI service's limits: most serious findings and largest holdings first. */
   function buildAIContext(diagnosis, maxFindings) {
     const findings = [...diagnosis.findings]
@@ -38,6 +62,7 @@
     };
   }
 
-  Object.assign(global, { readTargets, buildAIContext });
-  if (typeof module !== "undefined" && module.exports) module.exports = { readTargets, buildAIContext };
+  const api = { readTargets, buildAIContext, sectorOptions, sharesForSectors };
+  Object.assign(global, api);
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window === "undefined" ? globalThis : window);

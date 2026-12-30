@@ -60,6 +60,7 @@
             <div class="eyebrow"><span class="eyebrow-line"></span> YOUR MONEY, IN CONTEXT</div>
             <h1>Portfolio overview</h1>
             <p class="page-subtitle">A simple read on performance, allocation, and portfolio health.</p>
+            <p class="page-subtitle"><a href="sample-portfolio.xlsx" download>Download a sample Excel file</a> to see the format or try an upload.</p>
           </div>
           <div class="heading-actions">
             <input id="csvFile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
@@ -86,6 +87,11 @@
           <p>Enter the share you want in each type, adding up to 100%. Leave every box blank to skip this check.</p>
           <div id="targetFields" class="target-fields"></div>
           <button id="clearTargets" class="button button-secondary" type="button">Clear targets</button>
+        </details>
+        <details id="sectorSettings" class="target-settings" hidden>
+          <summary>Choose sectors for your shares <span id="sectorStatus"></span></summary>
+          <p>The score checks whether one sector takes up too much of your portfolio. Shares without a sector are left out of that check.</p>
+          <div id="sectorFields" class="target-fields sector-fields"></div>
         </details>
 
         <section class="metric-grid" aria-label="Portfolio summary">
@@ -124,7 +130,7 @@
               </div>
               <span class="panel-menu-label">Current value <span class="chevron">⌄</span></span>
             </div>
-            <div id="allocationEmpty" class="empty-chart">Load a demo portfolio or upload a CSV to see your allocation.</div>
+            <div id="allocationEmpty" class="empty-chart">Load the demo portfolio or upload a file to see your allocation.</div>
             <div id="allocationContent" class="allocation-content" hidden>
               <div class="donut-wrap">
                 <svg id="allocationDonut" class="donut-chart" viewBox="0 0 120 120" role="img" aria-label="Asset type allocation chart"></svg>
@@ -156,17 +162,17 @@
               <div class="score-breakdown">
                 <div><span class="severity-dot dot-high"></span><span>High</span><strong id="highCount">0</strong></div>
                 <div><span class="severity-dot dot-medium"></span><span>Medium</span><strong id="mediumCount">0</strong></div>
-                <div><span class="severity-dot dot-low"></span><span>Low</span><strong id="lowCount">0</strong></div>
                 <div><span class="severity-dot dot-info"></span><span>Info</span><strong id="infoCount">0</strong></div>
               </div>
+              <div id="sectorNote" class="sector-note" hidden><p id="sectorNoteText"></p><button id="openSectors" class="button button-secondary" type="button">Choose sectors</button></div>
             </div>
             <details class="score-rules">
               <summary>How the score works</summary>
-              <p>It starts at 100. Each high finding takes off 15 points, each medium 7 and each low 3. Information notes take off nothing.</p>
+              <p>It starts at 100. Each high finding takes off 15 points and each medium 7. Information notes take off nothing.</p>
               <ul>
                 <li><strong>High:</strong> one share is over 20% of the portfolio, or one sector of your shares is over 35%.</li>
                 <li><strong>Medium:</strong> two funds overlap by 25% or more.</li>
-                <li><strong>Low:</strong> a share has no sector.</li>
+                <li><strong>Information:</strong> a holding is below its purchase price, or a share has no sector. The sector check leaves out shares without one.</li>
                 <li><strong>Your targets, if you set them:</strong> medium when a type is more than 5 points away, high when more than 10.</li>
               </ul>
             </details>

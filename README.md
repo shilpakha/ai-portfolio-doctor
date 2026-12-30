@@ -1,5 +1,7 @@
 # AI Portfolio Doctor
 
+[![Tests](https://github.com/shilpakha/ai-portfolio-doctor/actions/workflows/tests.yml/badge.svg)](https://github.com/shilpakha/ai-portfolio-doctor/actions/workflows/tests.yml)
+
 **[Open the demo](https://ai-portfolio-doctor.vercel.app)** (without the AI explanations)
 
 A local portfolio analytics dashboard. It calculates investment value and allocation, runs deterministic concentration and return checks, then optionally asks an AI service to explain those results. The analytics and upload flows work without an AI key.
@@ -9,8 +11,9 @@ A local portfolio analytics dashboard. It calculates investment value and alloca
 - Imports normalized holdings from CSV and transaction workbooks from `.xlsx`.
 - Shows a review preview before diagnosis.
 - Calculates invested amount, current value, gain or loss, returns, and asset/sector allocations.
-- Flags concentration, allocation deviations, missing stock sectors, negative returns, and mutual fund overlap when constituent data is supplied.
+- Flags concentration, allocation deviations, negative returns, and mutual fund overlap when constituent data is supplied.
 - Compares the portfolio with a target mix, if you enter one.
+- Lets you choose sectors for shares that have none, so the sector check covers the whole portfolio.
 - Provides an optional AI summary and Q&A grounded in calculated portfolio data.
 - Uses sample holdings and mutual fund constituents in **Load demo portfolio**.
 
@@ -66,11 +69,11 @@ It accepts files up to 4 MB and does not save them. Run its checks with `.\.venv
 
 ## Demo walkthrough
 
-1. Click **Load demo portfolio**. The sample includes stock, mutual fund, gold, and fixed deposit holdings plus prepared fund constituent weights for the overlap check.
-2. Click **Run diagnosis** to see the calculated totals, allocations, health score, and deterministic findings.
+1. Click **Load demo portfolio**. The public demo does this for you. The sample includes stock, mutual fund, gold, and fixed deposit holdings plus prepared fund constituent weights for the overlap check.
+2. The checks run straight away and show the calculated totals, allocations, health score, and deterministic findings.
 3. If the AI service has a valid key, click **Generate explanation** and ask **Which problem should I review first?** The example portfolio contains no personal workbook data.
 4. To try the CSV import, upload [sample-data/portfolio_demo.csv](sample-data/portfolio_demo.csv). CSV uploads contain holdings only; the built-in demo is the path that includes fund constituent data.
-5. To try workbook import, upload an `.xlsx` with supported asset tabs. Review the holdings preview and notes before running diagnosis.
+5. To try workbook import, upload [frontend/sample-portfolio.xlsx](frontend/sample-portfolio.xlsx), or your own `.xlsx` with supported asset tabs. Review the holdings preview and notes before running diagnosis.
 
 The sample portfolio is worth about ₹25.05 lakh at its supplied prices. It also loads an example target mix, which you can change or clear under **Compare with my target mix**. Your own files start with no targets. **How the score works** on the dashboard lists every rule. The score is not an investment recommendation.
 
@@ -87,7 +90,7 @@ python -m pytest -q -p no:cacheprovider tests
 Set-Location ../..
 ```
 
-These cover CSV parsing and validation, target mix entry, calculation totals and allocations, cost after sales, workbook upload errors, and AI response validation with mocked provider responses. They do not call the AI provider.
+These cover CSV parsing and validation, target mix entry, calculation totals and allocations, cost after sales, workbook upload errors, and AI response validation with mocked provider responses. They do not call the AI provider. GitHub runs them, and the public demo checks, on every push.
 
 ## Services and scope
 
@@ -97,3 +100,7 @@ These cover CSV parsing and validation, target mix entry, calculation totals and
 - `compose.yaml` — container setup for the two backend services.
 
 Live prices, broker connections, trading, tax optimization, and historical simulations are outside this MVP.
+
+## Licence
+
+Released under the [MIT licence](LICENSE).
